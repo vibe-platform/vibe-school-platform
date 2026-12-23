@@ -99,13 +99,19 @@ export async function registerAuthRoutes(app: FastifyInstance) {
     return { ok: true, source: "TEST", profile: profile.name, redirectTo };
   });
 
-  app.get("/api/auth/status", async () => ({
-    maxConfigured: isMaxEnabled() && isMaxConfigured(),
-    botUsernameConfigured: Boolean(maxConfigStatus().username),
-    testLoginEnabled: isTestLoginEnabled(),
-    demoMode: process.env.NODE_ENV !== "production" && process.env.DEMO_MODE === "true",
-    maxAppConfigured: isMaxEnabled() && isMaxConfigured() && Boolean(maxConfigStatus().username && maxConfigStatus().miniAppUrlValid),
-  }));
+  app.get("/api/auth/status", async () => {
+    const { enabled, configured, username, miniAppUrlValid } = maxConfigStatus();
+    const maxConfigured = enabled && configured;
+    const maxBotUsername = maxConfigured && miniAppUrlValid && username && /^[a-zA-Z0-9_]+$/u.test(username) ? username : null;
+    return {
+      maxConfigured,
+      botUsernameConfigured: Boolean(username),
+      testLoginEnabled: isTestLoginEnabled(),
+      demoMode: process.env.NODE_ENV !== "production" && process.env.DEMO_MODE === "true",
+      maxAppConfigured: Boolean(maxBotUsername),
+      maxBotUsername,
+    };
+  });
 
   app.post("/api/auth/max", async (request, reply) => {
     if (!isMaxEnabled() || !isMaxConfigured()) return reply.code(503).send({ error: "Вход MAX сейчас отключён. Владелец должен включить интеграцию и настроить серверные параметры." });
