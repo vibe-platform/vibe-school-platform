@@ -46,6 +46,22 @@ describe("MAX login challenges and identity sync", () => {
     await prisma.$disconnect();
   });
 
+  it("uses the current public MAX username for browser login without exposing credentials", async () => {
+    const status = async () => (await app.inject({ method: "GET", url: "/api/auth/status" })).json();
+    const initial = await status();
+    expect(initial).toMatchObject({ maxAppConfigured: true, maxBotUsername: "unit_bot" });
+    expect(JSON.stringify(initial)).not.toContain(token);
+    const previous = process.env.MAX_BOT_USERNAME;
+    try {
+      process.env.MAX_BOT_USERNAME = " @next_school_bot ";
+      expect(await status()).toMatchObject({ maxAppConfigured: true, maxBotUsername: "next_school_bot" });
+      process.env.MAX_BOT_USERNAME = "bad/path";
+      expect(await status()).toMatchObject({ maxAppConfigured: false, maxBotUsername: null });
+    } finally {
+      process.env.MAX_BOT_USERNAME = previous;
+    }
+  });
+
   it("creates a one-use browser-bound challenge, confirms by signed Mini App data, and syncs profile safely", async () => {
     const begin = await app.inject({ method: "POST", url: "/api/auth/challenges" });
     expect(begin.statusCode).toBe(200);
