@@ -160,7 +160,11 @@ function LoginScreen({ toast }: { toast: ToastHook }) {
   const client = useQueryClient();
   const testTriggerRef = useRef<HTMLButtonElement>(null);
   const testDialogRef = useRef<HTMLElement>(null);
-  const status = useQuery({ queryKey: ["auth-status"], queryFn: () => api<any>("/auth/status"), retry: false });
+  const status = useQuery({
+    queryKey: ["auth-status"],
+    queryFn: () => api<{ maxConfigured: boolean; maxAppConfigured: boolean; maxBotUsername: string | null; testLoginEnabled: boolean }>("/auth/status"),
+    retry: false,
+  });
   const [testOpen, setTestOpen] = useState(false);
   const profiles = useQuery({ queryKey: ["test-profiles"], queryFn: () => api<any[]>("/auth/test/profiles"), enabled: testOpen, retry: false });
   const enter = useMutation({ mutationFn: (profileKey: string) => api<{ redirectTo: string }>("/auth/test/session", { method: "POST", body: jsonBody({ profileKey }) }), onSuccess: (result) => { client.clear(); window.location.href = result.redirectTo; }, onError: (error: Error) => toast.show(error.message) });
@@ -208,14 +212,22 @@ function LoginScreen({ toast }: { toast: ToastHook }) {
   const maxLogin = () => {
     if (!status.data?.maxAppConfigured) { toast.show("MAX не подключён. Попробуйте войти позже или выберите тестовый профиль."); return; }
     if (webApp?.initData) void api("/auth/max", { method: "POST", body: jsonBody({ initData: webApp.initData }) }).then(() => { setManualMaxLogin(false); client.clear(); window.location.href = launchPath ?? "/tasks"; }).catch((error: Error) => toast.show(error.message));
-    else { setManualMaxLogin(false); window.location.href = "https://max.ru/ideya_fiks_75_bot"; }
+    else {
+      const username = status.data.maxBotUsername;
+      if (!username || !/^[a-zA-Z0-9_]+$/u.test(username)) {
+        toast.show("Не удалось открыть бота MAX. Попробуйте позже.");
+        return;
+      }
+      setManualMaxLogin(false);
+      window.location.href = `https://max.ru/${username}`;
+    }
   };
   return <div className="login-shell"><div className="login-page"><div className="ambient-orb orb-one" /><div className="ambient-orb orb-two" /><div className="login-layout">
     <div className="brand-lockup brand-large login-brand"><img className="brand-image" src="/brand/vibe-logo.png" alt="Вайб" /><small>школьная жизнь интереснее</small></div>
     <div className="login-story"><div className="mission-card"><div className="login-art-stage" aria-hidden="true"><span className="login-art-orb" /><span className="login-art-crystal" /><span className="login-art-spark">✦</span><span className="login-art-star">✧</span></div><span className="mission-kicker"><Sparkles size={19} /> МИССИЯ ВАЙБА</span><h1>Каждому —<br /><em>свой путь.</em></h1><p>Интересные задания, реальные усилия и маленькие открытия каждый день.</p><div className="mission-pill"><span>01</span> личный прогресс без рейтингов</div><div className="mission-pill"><span>02</span> выбор за активности и старание</div><div className="mission-pill"><span>03</span> поддержка учителя</div><div className="mission-note">Вайб поощряет усилия и достижения —<br />вместо гонки за статусом.</div></div></div>
     <GlassCard className="login-card"><div className="login-card-header"><span className="overline">РАДЫ ВАС ВИДЕТЬ</span><h2>Войти в Вайб</h2><p>Войдите в личный профиль через MAX{status.data?.testLoginEnabled ? " или выберите тестовый профиль." : " или откройте демонстрационный режим."}</p></div>
       <div className="login-method"><div className="login-method-top"><span className="max-mark" aria-hidden="true"><img src="/brand/max-logo.png" alt="" /></span><div><strong>Настоящий аккаунт</strong><small>Вход через MAX с подтверждением в приложении</small></div></div>
-        <GlassButton className="full-width" onClick={maxLogin}>Войти через MAX</GlassButton>
+        <GlassButton className="full-width" disabled={status.isPending} onClick={maxLogin}>Войти через MAX</GlassButton>
       </div>
       <div className="test-access"><p>{status.data?.testLoginEnabled ? "Выберите тестовый профиль, чтобы познакомиться с возможностями Вайба." : "Тестовый вход доступен в демонстрационной версии."}</p><button ref={testTriggerRef} type="button" className="glass-button button-secondary full-width" onClick={() => { if (!status.data?.testLoginEnabled) { toast.show("Тестовые профили доступны в демонстрационной версии."); return; } setTestOpen(true); }}>Тест</button></div>
       <div className="login-privacy"><ShieldCheck size={16} /><span>Личные работы, баланс и оформление доступны только владельцу аккаунта.</span></div>
